@@ -1,7 +1,7 @@
 // BX53 check-in screen for the lab PC beside the microscope.
 // Shows a QR code that changes every minute. Members scan it to check in / out.
 // It also releases no-shows (frees the slot) and applies the no-show booking ban.
-import { CONFIG } from "./config.js?v=10";
+import { CONFIG } from "./config.js?v=11";
 import qrcode from "./vendor/qrcode.mjs";
 
 const $ = (s) => document.querySelector(s);
@@ -15,6 +15,8 @@ const minuteAt = (dateStr, min) => { const d = parseYmd(dateStr); d.setMinutes(m
 const CI = CONFIG.checkIn, NS = CONFIG.noShowPolicy, STEP = CONFIG.stepMinutes;
 const needsCheckIn = (b) => b.type === "booking" && b.date >= CI.startDate;
 const noShowDue = (b, t = Date.now()) => needsCheckIn(b) && !tsMs(b.checkInAt) && t > minuteAt(b.date, b.start + CI.graceMinutes);
+const checkInOpen = (b, t = Date.now()) => t >= minuteAt(b.date, b.start - CI.earlyMinutes) && t <= minuteAt(b.date, b.start + CI.graceMinutes);
+const checkOutOpen = (b, t = Date.now()) => !!tsMs(b.checkInAt) && !tsMs(b.checkOutAt) && t <= minuteAt(b.date, b.end + CI.checkOutAfterEndMinutes);
 const lockIds = (b) => { const ids = []; for (let m = b.start; m < b.end; m += STEP) ids.push(`${b.date}_${m}`); return ids; };
 const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => { const r = crypto.getRandomValues(new Uint8Array(8)); return [...r].map((x) => ALPHA[x % ALPHA.length]).join(""); };
@@ -40,6 +42,21 @@ function demoBackend() {
     async noShowsFor(u) { return load(K.n, "[]").filter((n) => n.username === u); },
     async ban(u, until) { const ms = load(K.m, "[]"); ms.filter((m) => m.username === u && m.active).forEach((m) => { m.banUntil = until; }); save(K.m, ms); },
     async markChecked(n) { const all = load(K.n, "[]"); const x = all.find((y) => y.id === n.id); if (x) x.banChecked = true; save(K.n, all); },
+    async pcSession(username, password) {
+      const m = load(K.m, "[]").find((x) => x.username === username.trim().toLowerCase() && x.active);
+      if (!m || m.password !== password) throw Object.assign(new Error("bad"), { code: "auth/invalid-credential" });
+      return {
+        member: m,
+        async stamp(b, kind, code) {
+          const k = load(K.k, "null"); const all = load(K.b, "[]"); const x = all.find((y) => y.id === b.id);
+          const ok = k && (code === k.code || code === k.prev) && x && x.username === m.username && (kind === "in" ? !x.checkInAt && checkInOpen(x) : checkOutOpen(x));
+          if (!ok) throw Object.assign(new Error("denied"), { code: "permission-denied" });
+          if (kind === "in") { x.checkInAt = Date.now(); x.checkInCode = code; } else { x.checkOutAt = Date.now(); x.checkOutCode = code; }
+          save(K.b, all);
+        },
+        async end() {},
+      };
+    },
   };
 }
 
@@ -102,6 +119,29 @@ async function firebaseBackend() {
       await batch.commit();
     },
     async markChecked(n) { await F.updateDoc(F.doc(db, "noshows", n.id), { banChecked: true }); },
+    // A member checks in on this PC: signed in only in memory, in a separate app instance,
+    // so the screen's own account stays signed in and nothing about the member is stored.
+    async pcSession(username, password) {
+      const u = username.trim().toLowerCase();
+      let email = u.includes("@") ? u : null;
+      if (!email) { const s = await F.getDoc(F.doc(db, "usernames", u)); email = s.exists() ? s.data().email : null; }
+      if (!email) throw Object.assign(new Error("unknown"), { code: "auth/invalid-credential" });
+      const tmp = initializeApp(CONFIG.firebase, "pc-checkin-" + Date.now());
+      const tAuth = A.initializeAuth(tmp, { persistence: A.inMemoryPersistence });
+      const end = async () => { try { await A.signOut(tAuth); } catch {} try { await deleteApp(tmp); } catch {} };
+      try { await A.signInWithEmailAndPassword(tAuth, email, password); } catch (e) { await end(); throw e; }
+      const tDb = F.getFirestore(tmp);
+      const ms = await F.getDoc(F.doc(tDb, "members", tAuth.currentUser.uid));
+      if (!ms.exists() || !ms.data().active) { await end(); throw new Error("This account is not a member account."); }
+      return {
+        member: ms.data(),
+        async stamp(b, kind, code) {
+          const f = kind === "in" ? { checkInAt: F.serverTimestamp(), checkInCode: code } : { checkOutAt: F.serverTimestamp(), checkOutCode: code };
+          await F.updateDoc(F.doc(tDb, "bookings", b.id), f);
+        },
+        end,
+      };
+    },
   };
 }
 
@@ -188,6 +228,59 @@ async function runKiosk() {
   setInterval(() => { watchDay(); renderToday(); }, 30000);
   setInterval(housekeeping, 60000); housekeeping();
 }
+
+/* ---------- check in / out on this PC ---------- */
+let pc = null, pcAction = null, pcIdle = null;
+function pcReset() {
+  pc?.end(); pc = null; pcAction = null; clearTimeout(pcIdle);
+  $("#pcForm").reset(); $("#pcForm").noValidate = false; $("#pcErr").textContent = "";
+  $("#pcStep1").hidden = false; $("#pcStep2").hidden = true; $("#pcHint").hidden = false;
+  $("#pcGo").hidden = false; $("#pcGo").disabled = false; $("#pcGo").textContent = "Continue";
+  $("#pcTitle").textContent = "Check in / out on this PC";
+}
+function pcClose() { pcReset(); if ($("#pcDlg").open) $("#pcDlg").close(); }
+const pcTouch = () => { clearTimeout(pcIdle); pcIdle = setTimeout(pcClose, 90000); }; // close if left open
+function pcOpen() { pcReset(); $("#pcDlg").showModal(); $("#pcForm").u.focus(); pcTouch(); }
+$("#pcCancel").addEventListener("click", pcClose);
+$("#pcDlg").addEventListener("close", () => { if (pc) pcReset(); });
+$("#pcDlg").addEventListener("input", pcTouch);
+$("#pcForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); pcTouch();
+  const f = e.target; $("#pcErr").textContent = ""; $("#pcGo").disabled = true;
+  try {
+    if (!pc) {
+      // Step 1: sign in (memory only), find this member's booking
+      pc = await backend.pcSession(f.u.value, f.p.value);
+      f.p.value = ""; f.noValidate = true; // the hidden login fields must not block the next step
+      const mine = today.filter((b) => b.username === pc.member.username && needsCheckIn(b)).sort((a, b) => a.start - b.start);
+      const out = mine.find((b) => checkOutOpen(b));
+      const inn = mine.find((b) => !tsMs(b.checkInAt) && checkInOpen(b));
+      $("#pcStep1").hidden = true; $("#pcStep2").hidden = false; $("#pcHint").hidden = true;
+      $("#pcTitle").textContent = `Hello, ${pc.member.name}`;
+      if (inn) { pcAction = { kind: "in", b: inn }; $("#pcText").innerHTML = `Start your session <b>${fmt(inn.start)}–${fmt(inn.end)}</b>?<br><span class="hint">Remember: start with the 4x objective.</span>`; $("#pcGo").textContent = "✓ Check in"; }
+      else if (out) { const early = Date.now() < minuteAt(out.date, out.end); pcAction = { kind: "out", b: out }; $("#pcText").innerHTML = `Finish your session <b>${fmt(out.start)}–${fmt(out.end)}</b>${early ? " early" : ""}?<br><span class="hint">Leave it on 4x, light off, dust cover on.</span>`; $("#pcGo").textContent = "✓ Check out"; }
+      else {
+        const next = mine.find((b) => minuteAt(b.date, b.start) > Date.now());
+        $("#pcText").innerHTML = next ? `Your next booking today is <b>${fmt(next.start)}–${fmt(next.end)}</b>. Check-in opens at ${fmt(next.start - CI.earlyMinutes)}.` : `You have no booking open for check-in right now.`;
+        $("#pcGo").hidden = true; pc.end(); pc = null; setTimeout(pcClose, 8000);
+      }
+    } else if (pcAction) {
+      // Step 2: record it with the code currently on screen, then sign out
+      await pc.stamp(pcAction.b, pcAction.kind, code);
+      const done = pcAction.kind === "in" ? "Checked in. Enjoy your session!" : "Checked out. Thank you!";
+      await pc.end(); pc = null; pcAction = null;
+      $("#pcTitle").textContent = "Done"; $("#pcText").innerHTML = `<b>${done}</b><br><span class="hint">You've been signed out.</span>`; $("#pcGo").hidden = true;
+      setTimeout(pcClose, 3500);
+    }
+  } catch (ex) {
+    const c = ex.code || "";
+    $("#pcErr").textContent = /invalid-credential|wrong-password|user-not-found/.test(c) ? "Wrong username or password."
+      : /too-many-requests/.test(c) ? "Too many attempts. Wait a few minutes."
+      : /permission/.test(c) ? "Couldn't record it (the time window may have closed). Ask the lab admin." : (ex.message || String(ex));
+    if (!pcAction) { pc?.end(); pc = null; }
+  } finally { $("#pcGo").disabled = false; }
+});
+$("#pcBtn").addEventListener("click", pcOpen);
 
 (async function boot() {
   backend = DEMO ? demoBackend() : await firebaseBackend();
