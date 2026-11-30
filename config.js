@@ -20,7 +20,7 @@ export const CONFIG = {
   userDomain: "bx53.lab",
 
   // Admin email(s) — must ALSO be listed in firestore.rules (isAdmin function)
-  adminEmails: ["sadat43747@bau.edu.bd"],
+  adminEmails: ["sadat43747@bau.edu.bd", "rashid@bau.edu.bd"],
 
   labName: "Department of Fisheries Management, BAU",
   instrument: "Olympus BX53 + EP50 camera",

@@ -1,4 +1,4 @@
-import { CONFIG } from "./config.js?v=6";
+import { CONFIG } from "./config.js?v=7";
 
 /* ---------------- helpers ---------------- */
 const $ = (s) => document.querySelector(s);

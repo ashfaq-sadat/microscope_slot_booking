@@ -11,7 +11,7 @@ service cloud.firestore {
 
     // >>> Admin email(s): same as config.js adminEmails <<<
     function isAdmin() {
-      return signedIn() && request.auth.token.email in ['sadat43747@bau.edu.bd'];
+      return signedIn() && request.auth.token.email in ['sadat43747@bau.edu.bd', 'rashid@bau.edu.bd'];
     }
 
     // The signed-in person's member record (created by the admin)
