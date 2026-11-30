@@ -1,4 +1,4 @@
-import { CONFIG } from "./config.js?v=8";
+import { CONFIG } from "./config.js?v=9";
 
 /* ---------------- helpers ---------------- */
 const $ = (s) => document.querySelector(s);
@@ -82,6 +82,9 @@ function demoBackend() {
     },
     async resetPassword(m, pw) { const ms = load(K.m, "[]"); ms.find((x) => x.uid === m.uid).password = pw; save(K.m, ms); },
     async removeMember(m) { const ms = load(K.m, "[]"); ms.find((x) => x.uid === m.uid).active = false; save(K.m, ms); },
+    async historyFor(username) { return load(K.b, "[]").filter((b) => b.username === username); },
+    async allBookings() { return load(K.b, "[]"); },
+    async allMembers() { return load(K.m, "[]"); },
   };
 }
 
@@ -183,6 +186,18 @@ async function firebaseBackend() {
       batch.set(F.doc(db, "usernames", m.username), { email, uid });
       await batch.commit();
     },
+    async historyFor(username) {
+      const snap = await F.getDocs(F.query(F.collection(db, "bookings"), F.where("username", "==", username)));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    async allBookings() {
+      const snap = await F.getDocs(F.collection(db, "bookings"));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    async allMembers() {
+      const snap = await F.getDocs(F.collection(db, "members"));
+      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    },
     async removeMember(m) {
       const batch = F.writeBatch(db);
       batch.update(F.doc(db, "members", m.uid), { active: false });
@@ -256,6 +271,7 @@ function renderMe() {
   $("#logoutBtn").hidden = !signedIn;
   $("#pwBtn").hidden = !signedIn || !user.member; // admin changes their password in Firebase
   $("#membersBtn").hidden = !user?.isAdmin;
+  $("#dashBtn").hidden = !signedIn;
   $("#meLabel").hidden = !signedIn;
   if (signedIn) {
     const who = user.member ? `${user.member.name} · ${groupLabel(user.member.gender)}` : "Lab admin";
@@ -349,6 +365,137 @@ $("#membersBody").addEventListener("click", async (e) => {
     }
   } catch (ex) { err.textContent = friendlyAuthError(ex); }
   finally { e.target.disabled = false; }
+});
+
+/* ---------------- dashboard ---------------- */
+const dur = (b) => b.end - b.start;
+const fmtHM = (m) => { const h = Math.floor(m / 60), mm = m % 60; return h ? `${h} h${mm ? ` ${mm} min` : ""}` : `${mm} min`; };
+const endAt = (b) => { const d = parseYmd(b.date); d.setMinutes(b.end); return d; };
+const isDone = (b) => endAt(b) <= new Date();
+function periodRange(p) {
+  const n = new Date(); let f = null, t = null;
+  if (p === "month") { f = new Date(n.getFullYear(), n.getMonth(), 1); t = new Date(n.getFullYear(), n.getMonth() + 1, 0); }
+  else if (p === "lastmonth") { f = new Date(n.getFullYear(), n.getMonth() - 1, 1); t = new Date(n.getFullYear(), n.getMonth(), 0); }
+  else if (p === "year") { f = new Date(n.getFullYear(), 0, 1); t = new Date(n.getFullYear(), 11, 31); }
+  return { from: f && ymd(f), to: t && ymd(t) };
+}
+const inRange = (b, r) => (!r.from || b.date >= r.from) && (!r.to || b.date <= r.to);
+const userKey = (b) => b.username || ("name:" + (b.name || "?"));
+
+let dash = { all: [], members: [], view: "me", user: null };
+function statCards(cards) {
+  return `<div class="stats">${cards.map(([k, v, sub]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`).join("")}</div>`;
+}
+function topPurposes(list, n = 3) {
+  const c = {};
+  list.forEach((b) => purposeList(b).forEach((p) => { c[p] = (c[p] || 0) + 1; }));
+  return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+function historyHtml(list, r) {
+  const done = list.filter((b) => isDone(b) && inRange(b, r));
+  const upcoming = list.filter((b) => !isDone(b)).sort((a, b) => (a.date + pad(a.start)).localeCompare(b.date + pad(b.start)));
+  const total = done.reduce((s, b) => s + dur(b), 0);
+  const tops = topPurposes(done);
+  let h = statCards([
+    ["Time used", fmtHM(total), r.from ? "in this period" : "all time"],
+    ["Sessions completed", done.length, done.length ? `avg ${fmtHM(Math.round(total / done.length))}` : ""],
+    ["Upcoming bookings", upcoming.length, upcoming[0] ? `next: ${fmtDate(upcoming[0].date)}, ${fmt(upcoming[0].start)}` : ""],
+    ["Top purpose", tops[0] ? esc(tops[0][0]) : "—", tops[0] ? `${tops[0][1]} session${tops[0][1] > 1 ? "s" : ""}` : ""],
+  ]);
+  const rows = [...upcoming, ...done.sort((a, b) => (b.date + pad(b.start)).localeCompare(a.date + pad(a.start)))];
+  h += `<div class="tbl-wrap"><table class="mtable hist"><thead><tr><th>Date</th><th>Time</th><th>Duration</th><th>Purpose</th><th>Status</th></tr></thead><tbody>` +
+    (rows.length ? rows.map((b) => `<tr><td>${fmtDate(b.date, { day: "numeric", month: "short", year: "numeric" })}</td><td>${fmt(b.start)}–${fmt(b.end)}</td><td>${fmtHM(dur(b))}</td>
+      <td>${esc(purposeList(b).join(", "))}${b.spec ? `<div class="sub">${esc(b.spec)}</div>` : ""}</td>
+      <td>${isDone(b) ? `<span class="pill done">Completed</span>` : `<span class="pill up">Upcoming</span>`}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="empty">No bookings ${r.from ? "in this period" : "yet"}.</td></tr>`) +
+    `</tbody></table></div><p class="hint">Cancelled bookings are removed, so they aren't counted. “Time used” counts booked time of completed sessions.</p>`;
+  return h;
+}
+function usersHtml(r) {
+  const rows = new Map();
+  for (const m of dash.members) if (m.active) rows.set(m.username, { key: m.username, name: m.name, username: m.username, group: m.gender, sessions: 0, mins: 0, last: null, upcoming: 0, active: true });
+  let maint = 0;
+  for (const b of dash.all) {
+    if (b.type === "maintenance") { if (isDone(b) && inRange(b, r)) maint += dur(b); continue; }
+    const k = userKey(b);
+    if (!rows.has(k)) rows.set(k, { key: k, name: b.name, username: b.username || "—", group: b.gender, sessions: 0, mins: 0, last: null, upcoming: 0, active: false });
+    const row = rows.get(k);
+    if (!isDone(b)) { row.upcoming++; continue; }
+    if (!inRange(b, r)) continue;
+    row.sessions++; row.mins += dur(b);
+    if (!row.last || b.date > row.last) row.last = b.date;
+  }
+  const list = [...rows.values()].sort((a, b) => b.mins - a.mins || a.name.localeCompare(b.name));
+  const totalMins = list.reduce((s, x) => s + x.mins, 0);
+  const totalSess = list.reduce((s, x) => s + x.sessions, 0);
+  const activeUsers = list.filter((x) => x.sessions > 0).length;
+  const byGroup = (g) => fmtHM(list.filter((x) => x.group === g).reduce((s, x) => s + x.mins, 0));
+  let h = statCards([
+    ["Total time used", fmtHM(totalMins), r.from ? "in this period" : "all time"],
+    ["Sessions completed", totalSess, `${activeUsers} active user${activeUsers === 1 ? "" : "s"}`],
+    ["By group", `${byGroup("female")} · ${byGroup("male")}`, "female · male"],
+    ["Maintenance", fmtHM(maint), "blocked time"],
+  ]);
+  const maxM = Math.max(1, ...list.map((x) => x.mins));
+  h += `<div class="tbl-wrap"><table class="mtable users"><thead><tr><th>Name</th><th>Username</th><th>Group</th><th>Sessions</th><th>Time used</th><th>Last used</th><th>Upcoming</th><th></th></tr></thead><tbody>` +
+    (list.length ? list.map((x) => `<tr data-user="${esc(x.key)}">
+      <td>${esc(x.name)}${x.active ? "" : ` <span class="pill off">removed</span>`}</td><td><code>${esc(x.username)}</code></td><td>${esc(groupLabel(x.group))}</td>
+      <td>${x.sessions}</td><td><div class="bar"><i style="width:${Math.round((x.mins / maxM) * 100)}%"></i></div>${fmtHM(x.mins)}</td>
+      <td>${x.last ? fmtDate(x.last, { day: "numeric", month: "short", year: "numeric" }) : "—"}</td><td>${x.upcoming || "—"}</td>
+      <td><button class="link" data-view="${esc(x.key)}">History</button></td></tr>`).join("")
+      : `<tr><td colspan="8" class="empty">No members yet.</td></tr>`) + `</tbody></table></div>`;
+  return h;
+}
+function renderDash() {
+  const r = periodRange($("#dashPeriod").value);
+  const tabs = [];
+  if (user?.isAdmin) tabs.push(["users", "All users"]);
+  if (user?.member) tabs.push(["me", "My history"]);
+  $("#dashTabs").innerHTML = tabs.length > 1 ? tabs.map(([k, l]) => `<button type="button" class="${dash.view === k || (k === "users" && dash.view === "user") ? "on" : ""}" data-tab="${k}">${l}</button>`).join("") : "";
+  $("#dashCsv").hidden = !user?.isAdmin;
+  let html = "";
+  if (dash.view === "users") { $("#dashTitle").textContent = "Usage dashboard"; html = usersHtml(r); }
+  else if (dash.view === "user") {
+    const list = dash.all.filter((b) => userKey(b) === dash.user && b.type !== "maintenance");
+    const m = dash.members.find((x) => x.username === dash.user);
+    const name = m?.name || list[0]?.name || dash.user;
+    $("#dashTitle").textContent = name;
+    html = `<button type="button" class="link back-users" data-tab="users">← All users</button>` + historyHtml(list, r);
+  } else {
+    $("#dashTitle").textContent = "My dashboard";
+    const me = user?.member?.username;
+    html = historyHtml(dash.all.filter((b) => b.username === me && b.type !== "maintenance"), r);
+  }
+  $("#dashBody").innerHTML = html;
+}
+async function openDash() {
+  dash.view = user?.isAdmin ? "users" : "me";
+  $("#dashBody").innerHTML = `<p class="hint">Loading…</p>`;
+  $("#dashDlg").showModal();
+  try {
+    if (user?.isAdmin) { [dash.all, dash.members] = await Promise.all([backend.allBookings(), backend.allMembers()]); }
+    else { dash.all = await backend.historyFor(user.member.username); dash.members = []; }
+    renderDash();
+  } catch (e) { $("#dashBody").innerHTML = `<p class="error">Could not load history: ${esc(e.message)}</p>`; }
+}
+$("#dashBtn").addEventListener("click", openDash);
+$("#dashPeriod").addEventListener("change", renderDash);
+$("#dashDlg").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab],[data-view],tr[data-user]");
+  if (!t) return;
+  if (t.dataset.tab) { dash.view = t.dataset.tab; dash.user = null; }
+  else { dash.view = "user"; dash.user = t.dataset.view || t.dataset.user; }
+  renderDash();
+});
+$("#dashCsv").addEventListener("click", () => {
+  const r = periodRange($("#dashPeriod").value);
+  const head = ["date", "start", "end", "duration_min", "name", "username", "group", "purposes", "specification", "type", "status"];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = dash.all.filter((b) => inRange(b, r)).sort((a, b) => (a.date + pad(a.start)).localeCompare(b.date + pad(b.start)))
+    .map((b) => [b.date, fmt(b.start), fmt(b.end), dur(b), b.name, b.username || "", b.gender, purposeList(b).join("; "), b.spec || "", b.type, isDone(b) ? "completed" : "upcoming"].map(q).join(","));
+  const blob = new Blob(["﻿" + [head.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `bx53-usage-${$("#dashPeriod").value}-${todayStr()}.csv`; a.click(); URL.revokeObjectURL(a.href);
 });
 
 /* ---------------- calendar ---------------- */

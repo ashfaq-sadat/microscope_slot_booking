@@ -10,6 +10,7 @@ A shared booking calendar for the lab's Olympus BX53 + EP50 camera. Lab members 
 
 **Pages**
 - `index.html`: booking calendar
+- **Dashboard** (after sign-in): members see their own history and total time used. Admins see every user's statistics, can open any user's history, and can download a CSV of all bookings for a chosen period
 - `guide.html`: safe-use guide for the microscope (Bangla + English, with the lab poster)
 
 **Rules built in**

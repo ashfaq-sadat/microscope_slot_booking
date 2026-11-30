@@ -12,7 +12,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <header class="top">
@@ -26,6 +26,7 @@
     <div class="me">
       <a class="guide-link" href="guide.html">📘 Safe-use guide</a>
       <span id="meLabel" hidden></span>
+      <button class="link" id="dashBtn" hidden>Dashboard</button>
       <button class="link" id="membersBtn" hidden>Members</button>
       <button class="link" id="pwBtn" hidden>Password</button>
       <button class="link" id="logoutBtn" hidden>Sign out</button>
@@ -178,8 +179,31 @@
     </div>
   </dialog>
 
+  <!-- Dashboard dialog -->
+  <dialog id="dashDlg" class="wide dash">
+    <div class="detail">
+      <div class="dash-head">
+        <h3 id="dashTitle">My dashboard</h3>
+        <div class="dash-tools">
+          <div class="tabs" id="dashTabs"></div>
+          <select id="dashPeriod" aria-label="Period">
+            <option value="all">All time</option>
+            <option value="month">This month</option>
+            <option value="lastmonth">Last month</option>
+            <option value="year">This year</option>
+          </select>
+        </div>
+      </div>
+      <div id="dashBody"><p class="hint">Loading…</p></div>
+      <div class="actions">
+        <button type="button" class="ghost" id="dashCsv" hidden>Download CSV</button>
+        <button type="button" class="ghost" data-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status"></div>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
