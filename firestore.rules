@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// BX53 booking — Firestore security rules (member accounts version)
+// BX53 booking — Firestore security rules (member accounts + QR check-in)
 // Paste into Firebase console → Firestore Database → Rules → Publish.
 // Keep the numbers in sync with config.js (minutes after midnight).
 
@@ -37,6 +37,35 @@ service cloud.firestore {
     }
     function isOffDay(d) { return dow(d) in [5, 6]; }   // Friday & Saturday
 
+    // Booking start/end as real timestamps. Times are Bangladesh time (UTC+6 = 360 min).
+    function startTs(d) {
+      return timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10])) + duration.value(d.start - 360, 'm');
+    }
+    function endTs(d) {
+      return timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10])) + duration.value(d.end - 360, 'm');
+    }
+    // Check-in rules (keep in sync with config.js checkIn): opens 10 min early,
+    // closes 15 min after start, check-out until 60 min after the end. Starts 2026-12-01.
+    function tracked(d) { return d.type == 'booking' && d.date >= '2026-12-01'; }
+    function noShow(d) {
+      return tracked(d) && !('checkInAt' in d) && request.time > startTs(d) + duration.value(15, 'm');
+    }
+
+    // The lab PC check-in screen (an account created by an admin from kiosk.html)
+    function isKiosk() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/kiosks/$(request.auth.uid))
+        && get(/databases/$(database)/documents/kiosks/$(request.auth.uid)).data.active == true;
+    }
+    // The code currently shown on the lab PC (or the one just before it), refreshed in the last 3 min
+    function validCode(c) {
+      let k = get(/databases/$(database)/documents/kiosk/current).data;
+      return c is string && (c == k.code || c == k.prev) && request.time < k.updatedAt + duration.value(3, 'm');
+    }
+    function notBanned(m) {
+      return !('banUntil' in m) || m.banUntil == null || m.banUntil < request.time;
+    }
+
     function inWindow(d) {
       return timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10]))
              < request.time + duration.value(7, 'd');
@@ -48,6 +77,8 @@ service cloud.firestore {
       let m = me();
       return d.type == 'booking'
         && d.username == m.username && d.name == m.name && d.gender == m.gender
+        && notBanned(m)
+        && !('checkInAt' in d) && !('checkOutAt' in d)
         && d.end - d.start <= 240
         && inWindow(d)
         && ((m.gender == 'female' && d.end <= 840 && !isOffDay(d))
@@ -64,9 +95,54 @@ service cloud.firestore {
         && (!('purposes' in request.resource.data) || (request.resource.data.purposes is list && request.resource.data.purposes.size() <= 20))
         && (!('spec' in request.resource.data) || (request.resource.data.spec is string && request.resource.data.spec.size() <= 150))
         && (isAdmin() || (isMember() && validMemberBooking(request.resource.data)));
-      allow delete: if isAdmin()
-        || (isMember() && resource.data.username == me().username);
-      allow update: if false;
+      // Members can cancel their own booking until it starts.
+      // Anyone signed in can release a no-show, but only while moving it to /noshows in the same batch.
+      // (The no-show check comes first so a release batch stays under Firestore's 20-lookup limit.)
+      allow delete: if (signedIn() && noShow(resource.data)
+            && existsAfter(/databases/$(database)/documents/noshows/$(id)))
+        || isAdmin()
+        || (isMember() && resource.data.username == me().username && request.time < startTs(resource.data));
+      // Check in / check out: only the booking's member, only with the live QR code, only in the time window.
+      allow update: if isMember() && resource.data.username == me().username && tracked(resource.data) && (
+          ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInAt', 'checkInCode'])
+            && !('checkInAt' in resource.data)
+            && request.resource.data.checkInAt == request.time
+            && validCode(request.resource.data.checkInCode)
+            && request.time >= startTs(resource.data) - duration.value(10, 'm')
+            && request.time <= startTs(resource.data) + duration.value(15, 'm') )
+        || ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOutAt', 'checkOutCode'])
+            && ('checkInAt' in resource.data) && !('checkOutAt' in resource.data)
+            && request.resource.data.checkOutAt == request.time
+            && validCode(request.resource.data.checkOutCode)
+            && request.time <= endTs(resource.data) + duration.value(60, 'm') )
+      );
+    }
+
+    // Released no-shows (a copy of the booking). Created only for a real no-show.
+    function sameAsBooking(id) {
+      let b = get(/databases/$(database)/documents/bookings/$(id)).data;
+      let n = request.resource.data;
+      return noShow(b) && n.username == b.username && n.date == b.date
+        && n.start == b.start && n.end == b.end && n.banChecked == false;
+    }
+    match /noshows/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && sameAsBooking(id);
+      allow update: if (isKiosk() || isAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banChecked']);
+      allow delete: if isAdmin();   // "Forgive" a no-show
+    }
+
+    // Current check-in code, written by the lab PC every minute. Members can't read it.
+    match /kiosk/{doc} {
+      allow read: if isAdmin() || isKiosk();
+      allow write: if isKiosk() && doc == 'current'
+        && request.resource.data.code is string && request.resource.data.code.size() == 8
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /kiosks/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
     }
 
     // One lock per 15-min step. "create" fails if the lock already exists,
@@ -93,6 +169,10 @@ service cloud.firestore {
     match /members/{uid} {
       allow read: if signedIn();
       allow write: if isAdmin();
+      // The lab PC applies the no-show booking ban (only the banUntil field, at most 8 days ahead)
+      allow update: if isKiosk()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banUntil'])
+        && request.resource.data.banUntil <= request.time + duration.value(8, 'd');
     }
 
     // username → hidden login email. Public read so the login box can look it up.

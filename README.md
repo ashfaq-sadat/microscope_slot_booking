@@ -24,6 +24,18 @@ A shared booking calendar for the lab's Olympus BX53 + EP50 camera. Lab members 
 - No overlapping bookings (enforced by the database)
 - The admin can cancel anything and block time for maintenance
 
+## QR check-in / check-out
+- The **lab PC** beside the microscope opens `kiosk.html`, the check-in screen. It shows a QR code that changes every minute, plus today's sessions.
+- **One-time setup on that PC:** open `https://ashfaq-sadat.github.io/microscope_slot_booking/kiosk.html`, then enter an **admin** email and password and press **Activate this screen**. The PC gets its own screen-only account. Admin access is not kept on the PC. Keep the browser open in full screen (F11).
+- **Members:** at the start of their booking, they tap **📷 Check in / out** in the app (or scan the QR with the phone camera) and confirm. They do the same at the end to check out.
+- **Rules** (in `config.js` → `checkIn`, `noShowPolicy`):
+  - Check-in opens 10 min before the start and closes 15 min after it.
+  - Not checked in by then = **no-show**. The booking is removed and the time becomes free for others.
+  - Check-out is accepted until 60 min after the end. If someone forgets, the booking end time counts.
+  - **3 no-shows in 30 days = 7-day booking pause.** Admins can **Forgive** a no-show or **Lift ban** in the Dashboard or on the Members page.
+  - Bookings before **1 Dec 2026** don't need check-in.
+- The lab PC must be on and online during lab hours. Without it, nobody can check in.
+
 ## Admin: managing members
 1. Click **Sign in** and enter your admin **email** and password.
 2. Click **Members**. Fill in full name, a short username (e.g. `rina`), the group, and a password (or press **Generate**), then press **Add member**.

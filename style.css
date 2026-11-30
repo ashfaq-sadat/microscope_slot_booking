@@ -230,3 +230,21 @@ dialog.dash .detail > * { min-width: 0; }
   dialog.dash .detail { padding: 16px; }
   .mtable.hist, .mtable.users { min-width: 600px; }
 }
+
+/* Check-in */
+#scanBtn { white-space: nowrap; }
+.scanbox { position: relative; background: #111; border-radius: 12px; overflow: hidden; aspect-ratio: 1 / 1; }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scanframe { position: absolute; inset: 14%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0,0,0,.28); }
+.manual summary { cursor: pointer; font-size: .86rem; color: var(--accent); }
+.manualrow { display: flex !important; gap: 8px; padding: 8px 0 0 !important; }
+.manualrow input { flex: 1; text-transform: uppercase; font-family: "IBM Plex Mono", monospace; }
+.bk .ck { font-weight: 700; margin-right: 3px; }
+.bk.in { outline: 2px solid #ffd76a; outline-offset: -2px; }
+.pill.att { background: #e4f2ee; color: #0f6e6a; }
+.pill.late { background: #fff1cf; color: #8a5a12; }
+.pill.ns { background: #fde3e1; color: #b3261e; }
+.pill.noout { background: #ece6f7; color: #5a3d8f; }
+.pill.use { background: #dff0ff; color: #1d5c96; }
+.pill.ban { background: #b3261e; color: #fff; }
+.banbox { background: #fff4f3; border: 1px solid #f0c9c6; color: #8c1d16; border-radius: 8px; padding: 8px 10px; font-size: .86rem; margin: 0; }

@@ -12,7 +12,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <header class="top">
@@ -26,6 +26,7 @@
     <div class="me">
       <a class="guide-link" href="guide.html">📘 Safe-use guide</a>
       <span id="meLabel" hidden></span>
+      <button class="primary sm" id="scanBtn" hidden>📷 Check in / out</button>
       <button class="link" id="dashBtn" hidden>Dashboard</button>
       <button class="link" id="membersBtn" hidden>Members</button>
       <button class="link" id="pwBtn" hidden>Password</button>
@@ -108,6 +109,7 @@
       <div class="actions">
         <button type="button" class="ghost" data-close>Close</button>
         <button type="button" class="danger" id="dCancel" hidden>Cancel booking</button>
+        <button type="button" class="primary" id="dCheck" hidden>📷 Check in</button>
       </div>
     </div>
   </dialog>
@@ -179,6 +181,37 @@
     </div>
   </dialog>
 
+  <!-- QR scanner dialog -->
+  <dialog id="scanDlg">
+    <div class="detail">
+      <h3>Scan the QR on the microscope PC</h3>
+      <p class="hint">Point your camera at the QR code shown on the lab computer screen beside the BX53.</p>
+      <div class="scanbox"><video id="scanVideo" playsinline muted></video><div class="scanframe"></div></div>
+      <p class="hint" id="scanStatus">Starting camera…</p>
+      <details class="manual">
+        <summary>Camera not working? Type the code instead</summary>
+        <form id="manualForm" class="manualrow">
+          <input name="code" placeholder="Code under the QR, e.g. K7Q2-M9XD" autocapitalize="characters" spellcheck="false" maxlength="12" />
+          <button type="submit" class="ghost">Use code</button>
+        </form>
+      </details>
+      <div class="actions"><button type="button" class="ghost" data-close>Cancel</button></div>
+    </div>
+  </dialog>
+
+  <!-- Check-in confirm dialog -->
+  <dialog id="checkDlg">
+    <div class="detail">
+      <h3 id="ckTitle">Check in</h3>
+      <p id="ckText"></p>
+      <p class="error" id="ckError"></p>
+      <div class="actions">
+        <button type="button" class="ghost" data-close>Close</button>
+        <button type="button" class="primary" id="ckGo">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Dashboard dialog -->
   <dialog id="dashDlg" class="wide dash">
     <div class="detail">
@@ -204,6 +237,6 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>

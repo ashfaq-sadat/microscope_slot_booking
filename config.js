@@ -67,6 +67,18 @@ export const CONFIG = {
     "Photomicrography only",
   ],
 
+  // QR check-in / check-out (times in minutes)
+  checkIn: {
+    startDate: "2026-12-01",   // bookings before this date don't need check-in
+    earlyMinutes: 10,          // check-in opens this long before the start
+    graceMinutes: 15,          // no check-in by start + this = no-show (slot is freed)
+    lateAfterMinutes: 5,       // checked in after start + this = "late"
+    checkOutAfterEndMinutes: 60, // check-out still accepted this long after the end
+    codeSeconds: 60,           // the lab PC QR changes this often
+  },
+  noShowPolicy: { limit: 3, windowDays: 30, banDays: 7 }, // 3 no-shows in 30 days = 7-day booking ban
+  tzOffsetMinutes: 360,        // Bangladesh time (UTC+6), used by the security rules
+
   stepMinutes: 15,          // start/end times snap to this
   maxBookingMinutes: 240,   // longest single booking (admin exempt)
   bookingWindowDays: 7,     // today + next 6 days are open for booking
