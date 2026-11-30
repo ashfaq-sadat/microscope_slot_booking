@@ -166,3 +166,27 @@ dialog.wide { width: min(760px, 96vw); }
 .chips input { width: auto; margin: 0; accent-color: var(--accent); }
 .purposes.invalid .chips label { border-color: var(--danger); }
 dd ul { margin: 0; padding-left: 18px; }
+
+/* Footer info */
+footer #footerInfo { display: block; }
+.finfo { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; font-size: .84rem; }
+.finfo b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+.fprov { margin-top: 14px; font-size: .82rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
+.fprov b { color: var(--ink); font-weight: 600; }
+.fprov a { color: var(--accent); text-decoration: none; }
+.fprov a:hover { text-decoration: underline; }
+.fprov img { height: 34px; width: auto; display: block; }
+
+.bau-logo { height: 52px; width: auto; display: block; flex: none; }
+@media (max-width: 640px) { .bau-logo { height: 42px; } }
+
+.newuser { font-size: .85rem; color: var(--muted); background: #f6f5f1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; }
+.newuser b { color: var(--ink); }
+.newuser a { color: var(--accent); }
+li .newuser { display: inline-block; margin-top: 6px; background: transparent; border: 0; padding: 0; }
+
+.guide-link { font-size: .88rem; color: var(--accent); text-decoration: none; font-weight: 500; padding: 5px 10px; border: 1px solid #cfe5e2; border-radius: 99px; background: #eef6f5; white-space: nowrap; }
+.guide-link:hover { background: #e2f0ee; }
+.guide-note { margin: 0; font-size: .84rem; color: var(--muted); background: #fff6db; border: 1px solid #f0dca0; border-radius: 8px; padding: 7px 10px; }
+.guide-note a { color: var(--accent); }
+.guide-note b { color: var(--ink); }

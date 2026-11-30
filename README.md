@@ -8,6 +8,10 @@ A shared booking calendar for the lab's Olympus BX53 + EP50 camera. Lab members 
 - Each member's name and group (female/male) is set by the admin, and the database checks every booking against it.
 - Members can change their own password (**Password** link at the top).
 
+**Pages**
+- `index.html`: booking calendar
+- `guide.html`: safe-use guide for the microscope (Bangla + English, with the lab poster)
+
 **Rules built in**
 - Hours: 8:00 AM–8:00 PM
 - Workdays (Sun–Thu): 8:00 AM–2:00 PM is female priority, but male members can also book any slot there that is still free. 2:00–8:00 PM is for male members only

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Safe-use guide · BX53 Microscope</title>
+  <!-- Keep this private lab tool out of search engines and AI crawlers -->
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai" />
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="bau-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=8" />
+  <style>
+    body { font-family: "IBM Plex Sans", "Noto Sans Bengali", system-ui, sans-serif; }
+    .g-wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+    .back { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); text-decoration: none; font-weight: 500; font-size: .92rem; }
+    .back:hover { text-decoration: underline; }
+    .g-title { margin: 14px 0 4px; font-size: 1.6rem; letter-spacing: -.01em; }
+    .g-sub { color: var(--muted); margin: 0 0 18px; }
+    .bn { font-family: "Noto Sans Bengali", "IBM Plex Sans", sans-serif; }
+    .poster { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+    .poster-cap { font-size: .8rem; color: var(--muted); margin: 6px 2px 0; }
+
+    .golden {
+      margin: 22px 0; padding: 18px 20px; border-radius: 12px;
+      background: #fff6db; border: 2px solid #e9b949; display: flex; gap: 16px; align-items: center;
+    }
+    .golden .badge { flex: none; width: 64px; height: 64px; border-radius: 50%; background: #c2271d; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.35rem; }
+    .golden h2 { margin: 0; font-size: 1.25rem; }
+    .golden p { margin: 4px 0 0; }
+
+    .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+    .step { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; grid-template-columns: 44px 1fr; gap: 14px; }
+    .step .n { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; color: #fff; }
+    .step h3 { margin: 2px 0 2px; font-size: 1.08rem; }
+    .step h3 .en { color: var(--muted); font-weight: 500; font-size: .9rem; margin-left: 6px; }
+    .step ul { margin: 8px 0 0; padding-left: 18px; }
+    .step li { margin: 4px 0; line-height: 1.5; }
+    .step li .en { display: block; color: var(--muted); font-size: .86rem; }
+    .c1 { background: #1d7a3a; } .c2 { background: #2457a6; } .c3 { background: #1d7a3a; } .c4 { background: #6b3fa0; } .c5 { background: #1f6f8b; }
+    .hl { color: #c2271d; font-weight: 700; }
+
+    h2.sec { margin: 28px 0 10px; font-size: 1.15rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .card h3 { margin: 0 0 6px; font-size: 1rem; }
+    .card ul { margin: 0; padding-left: 0; list-style: none; }
+    .card li { margin: 6px 0; padding-left: 26px; position: relative; line-height: 1.45; }
+    .card li .en { display: block; color: var(--muted); font-size: .85rem; }
+    .do li::before { content: "✓"; position: absolute; left: 0; top: 0; color: #1d7a3a; font-weight: 700; }
+    .dont li::before { content: "✕"; position: absolute; left: 0; top: 0; color: var(--danger); font-weight: 700; }
+    .dont { border-color: #f0c9c6; background: #fff8f7; }
+
+    .motto { margin: 26px 0 8px; text-align: center; font-size: 1.3rem; font-weight: 700; padding: 14px; border-radius: 12px; background: #fdecef; border: 1px solid #f3c3cc; }
+    .motto .hl { color: #c2271d; }
+    .help { margin-top: 18px; }
+    @media (max-width: 640px) {
+      .grid2 { grid-template-columns: 1fr; }
+      .golden { flex-direction: column; text-align: center; }
+      .g-title { font-size: 1.3rem; }
+    }
+    @media print {
+      header.top, footer, .back { display: none; }
+      .step, .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img class="bau-logo" src="bau-logo.png" alt="Bangladesh Agricultural University" />
+      <div>
+        <h1>BX53 Microscope Booking</h1>
+        <p class="sub">Olympus BX53 + EP50 camera · Department of Fisheries Management, BAU</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="g-wrap">
+    <a class="back" href="./">← Back to booking calendar</a>
+    <h1 class="g-title bn">মাইক্রোস্কোপ নিরাপদে ব্যবহারের নির্দেশিকা</h1>
+    <p class="g-sub">Safe-use guide for the Evident (Olympus) BX53 microscope. Please read before your first session.</p>
+
+    <a href="safe-use-poster.jpg" target="_blank"><img class="poster" src="safe-use-poster.jpg" alt="Poster: EVIDENT BX53 Microscope – Handle with Care. Always start and finish with the 4x objective." /></a>
+    <p class="poster-cap">Tap the poster to open it full size. The same poster is displayed beside the microscope.</p>
+
+    <div class="golden">
+      <div class="badge">4x</div>
+      <div>
+        <h2 class="bn">4x Objective দিয়ে শুরু, 4x দিয়েই শেষ</h2>
+        <p><b>Golden rule:</b> always start and finish with the 4x objective. A low-power lens sits furthest from the slide, so it can't crash into the slide or the stage.</p>
+      </div>
+    </div>
+
+    <h2 class="sec">Step by step · ধাপে ধাপে</h2>
+    <ol class="steps">
+      <li class="step">
+        <div class="n c1">1</div>
+        <div>
+          <h3 class="bn">প্রথমে 4x-এ যান <span class="en">Start at 4x</span></h3>
+          <ul class="bn">
+            <li>কোনো কাজ শুরু করার আগেই মাইক্রোস্কোপকে <span class="hl">4x Objective</span>-এ নিন।<span class="en">Before anything else, turn the nosepiece to the 4x objective.</span></li>
+            <li>স্টেজ নিচে নামিয়ে আলো কম রেখে লাইট চালু করুন।<span class="en">Lower the stage and set the light to low before switching the lamp on.</span></li>
+          </ul>
+        </div>
+      </li>
+      <li class="step">
+        <div class="n c2">2</div>
+        <div>
+          <h3 class="bn">তারপর কাজ করুন <span class="en">Then work</span></h3>
+          <ul class="bn">
+            <li>স্লাইড দিন, ফোকাস করুন, পর্যবেক্ষণ করুন।<span class="en">Place the slide (coverslip up), focus at 4x, then observe.</span></li>
+            <li>বড় ম্যাগনিফিকেশনে যাওয়ার আগে 4x-এ ফোকাস ঠিক করুন; 40x-এ শুধু Fine focus ব্যবহার করুন।<span class="en">Get a sharp focus at 4x before moving to 10x/40x. At 40x use only the fine-focus knob.</span></li>
+          </ul>
+        </div>
+      </li>
+      <li class="step">
+        <div class="n c3">3</div>
+        <div>
+          <h3 class="bn">স্লাইড তোলার আগে <span class="en">Before removing the slide</span></h3>
+          <ul class="bn">
+            <li>স্লাইড তোলার আগে আবার <span class="hl">4x</span>-এ নিন।<span class="en">Switch back to 4x before you take the slide out.</span></li>
+          </ul>
+        </div>
+      </li>
+      <li class="step">
+        <div class="n c4">4</div>
+        <div>
+          <h3 class="bn">শেষেও 4x <span class="en">Finish at 4x</span></h3>
+          <ul class="bn">
+            <li>যে কোনো কাজের শেষে অবশ্যই <span class="hl">4x</span>-এ ফিরুন।<span class="en">At the end of every session, leave the microscope on 4x.</span></li>
+            <li>আলো কমিয়ে লাইট বন্ধ করুন, ডাস্ট কভার দিয়ে ঢেকে রাখুন।<span class="en">Turn the brightness down, switch the lamp off and put the dust cover on.</span></li>
+          </ul>
+        </div>
+      </li>
+      <li class="step">
+        <div class="n c5">5</div>
+        <div>
+          <h3 class="bn">অন্যান্য গুরুত্বপূর্ণ নির্দেশনা <span class="en">Other important instructions</span></h3>
+          <ul class="bn">
+            <li>Objective পরিবর্তনে নীচে (চিড়) দিয়ে ঘোরান।<span class="en">Change objectives by turning the ridged nosepiece ring, never by pulling the lenses.</span></li>
+            <li>Lens ও Stage পরিষ্কার রাখুন।<span class="en">Keep the lenses and stage clean.</span></li>
+            <li>অতিরিক্ত জোরে নাড়বেন না।<span class="en">Never force any knob or part.</span></li>
+            <li>Liquid/তেল ব্যবহার করবেন না।<span class="en">Do not use liquids or immersion oil on this microscope.</span></li>
+            <li>কাজ শেষে Microscope পরিষ্কার করে রাখুন।<span class="en">Clean up and leave the microscope tidy after work.</span></li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <h2 class="sec">Quick do's and don'ts · যা করবেন, যা করবেন না</h2>
+    <div class="grid2">
+      <div class="card do">
+        <h3>Do · করুন</h3>
+        <ul class="bn">
+          <li>বুক করা সময়ে আসুন, সময়মতো শেষ করুন।<span class="en">Arrive on time and finish within your booked slot.</span></li>
+          <li>শুকনো, কভারস্লিপ দেওয়া স্লাইড ব্যবহার করুন।<span class="en">Use dry slides with a coverslip.</span></li>
+          <li>লেন্স শুধু লেন্স পেপার দিয়ে মুছুন।<span class="en">Wipe lenses only with lens paper.</span></li>
+          <li>কোনো সমস্যা হলে সঙ্গে সঙ্গে জানান।<span class="en">Report any problem or damage right away.</span></li>
+        </ul>
+      </div>
+      <div class="card dont">
+        <h3>Don't · করবেন না</h3>
+        <ul class="bn">
+          <li>উচ্চ ম্যাগনিফিকেশনে Coarse focus ঘোরাবেন না।<span class="en">Don't use the coarse-focus knob at high magnification.</span></li>
+          <li>ভেজা বা খোলা নমুনা স্টেজে রাখবেন না।<span class="en">Don't put wet or uncovered samples on the stage.</span></li>
+          <li>Objective বা ক্যামেরা খুলবেন না।<span class="en">Don't unscrew objectives or remove the camera.</span></li>
+          <li>মাইক্রোস্কোপের পাশে খাবার বা পানীয় রাখবেন না।<span class="en">No food or drinks near the microscope.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="motto bn">সতর্ক ব্যবহারই <span class="hl">দীর্ঘস্থায়ী</span> সেবার চাবিকাঠি</p>
+    <p class="g-sub" style="text-align:center">Careful use is the key to long service.</p>
+
+    <div class="newuser help" id="guideHelp"></div>
+  </main>
+
+  <footer>
+    <span id="footerInfo"></span>
+  </footer>
+
+  <script type="module">
+    import { CONFIG } from "./config.js?v=8";
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    document.querySelector("#guideHelp").innerHTML =
+      `<b>Problem with the microscope?</b> Contact ${esc(CONFIG.accessContact)}, email: <a href="mailto:${esc(CONFIG.accessEmail)}">${esc(CONFIG.accessEmail)}</a>.`;
+    document.querySelector("#footerInfo").innerHTML =
+      `<div class="finfo"><span><b>Location</b> ${esc(CONFIG.location)}, ${esc(CONFIG.labName)}</span></div>` +
+      `<div class="fprov"><a href="${esc(CONFIG.providerUrl)}" target="_blank" rel="noopener"><img src="nexalyze-lab-logo.png" alt="${esc(CONFIG.provider)}" /></a>` +
+      `<span>Developed &amp; supported by <b>${esc(CONFIG.developer)}</b>, ${esc(CONFIG.provider)}` +
+      ` · <a href="tel:${esc(CONFIG.developerPhone)}">${esc(CONFIG.developerPhone)}</a>` +
+      ` · <a href="${esc(CONFIG.providerUrl)}" target="_blank" rel="noopener">${esc(CONFIG.providerUrl.replace(/^https?:\/\//, ""))}</a></span></div>`;
+  </script>
+</body>
+</html>

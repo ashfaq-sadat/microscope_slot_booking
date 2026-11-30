@@ -1,4 +1,4 @@
-import { CONFIG } from "./config.js?v=7";
+import { CONFIG } from "./config.js?v=8";
 
 /* ---------------- helpers ---------------- */
 const $ = (s) => document.querySelector(s);
@@ -215,7 +215,16 @@ const canBook = () => !!user && (user.member || user.isAdmin);
 
 /* ---------------- static UI ---------------- */
 $("#subtitle").textContent = `${CONFIG.instrument} · ${CONFIG.labName}`;
-$("#footerInfo").textContent = `${CONFIG.location} · Questions: ${CONFIG.contact}`;
+const newUserHtml = `<b>New user?</b> Contact ${esc(CONFIG.accessContact)}, email: <a href="mailto:${esc(CONFIG.accessEmail)}?subject=${encodeURIComponent("BX53 microscope booking access")}">${esc(CONFIG.accessEmail)}</a> for your access.`;
+$("#newUserNote").innerHTML = newUserHtml;
+$("#footerInfo").innerHTML =
+  `<div class="finfo"><span><b>Location</b> ${esc(CONFIG.location)}, ${esc(CONFIG.labName)}</span></div>` +
+  `<div class="fprov">` +
+  `<a href="${esc(CONFIG.providerUrl)}" target="_blank" rel="noopener"><img src="nexalyze-lab-logo.png" alt="${esc(CONFIG.provider)}" /></a>` +
+  `<span>Developed &amp; supported by <b>${esc(CONFIG.developer)}</b>, ${esc(CONFIG.provider)}` +
+  ` · <a href="tel:${esc(CONFIG.developerPhone)}">${esc(CONFIG.developerPhone)}</a>` +
+  ` · <a href="${esc(CONFIG.providerUrl)}" target="_blank" rel="noopener">${esc(CONFIG.providerUrl.replace(/^https?:\/\//, ""))}</a></span>` +
+  `</div>`;
 $("#demoBanner").hidden = !DEMO;
 if (DEMO) $("#demoBanner").innerHTML = 'Demo mode: data is saved only in this browser. Admin sign-in: an email from <code>adminEmails</code> with password <code>demo</code>.';
 $("#legend").innerHTML =
@@ -412,7 +421,7 @@ function upcomingMine() {
     .sort((a, b) => (a.date + pad(a.start)).localeCompare(b.date + pad(b.start)));
 }
 function renderMine() {
-  if (!user) { $("#myList").innerHTML = `<li class="empty">Sign in to see and manage your bookings.</li>`; return; }
+  if (!user) { $("#myList").innerHTML = `<li class="empty"><span>Sign in to see and manage your bookings.<br><span class="newuser">${newUserHtml}</span></span></li>`; return; }
   const mine = upcomingMine();
   $("#myList").innerHTML = mine.length
     ? mine.map((b) => `<li><div><div class="when">${fmtDate(b.date)} · ${fmt(b.start)}–${fmt(b.end)}</div><div class="what">${esc(purposeShort(b))}</div></div>

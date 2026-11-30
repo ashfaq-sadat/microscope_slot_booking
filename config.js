@@ -24,8 +24,13 @@ export const CONFIG = {
 
   labName: "Department of Fisheries Management, BAU",
   instrument: "Olympus BX53 + EP50 camera",
-  location: "Department Building 1st Floor",            // e.g. "Room 214, Fisheries Building"
-  contact: "Md Ashfaq Sadat, +8801727663491",              // shown in the footer
+  location: "Room 201, Department Building",
+  accessContact: "Dr. Harunur Rashid",               // shown to new users who need an account
+  accessEmail: "rashid@bau.edu.bd",
+  developer: "Md Ashfaq Sadat",                       // developed and supported by
+  developerPhone: "+8801727663491",
+  provider: "Nexalyze Lab",
+  providerUrl: "https://www.nexalyzelab.com",
 
   // Times are minutes after midnight (480 = 8:00 AM, 840 = 2:00 PM, 1200 = 8:00 PM)
   dayStart: 480,
