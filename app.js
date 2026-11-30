@@ -1,4 +1,5 @@
-import { CONFIG } from "./config.js?v=10";
+import { CONFIG } from "./config.js?v=12";
+import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=12";
 
 /* ---------------- helpers ---------------- */
 const $ = (s) => document.querySelector(s);
@@ -65,7 +66,8 @@ function demoBackend() {
     async create(b) {
       const a = load(K.b, "[]");
       if (a.some((x) => x.date === b.date && x.start < b.end && b.start < x.end)) throw new Error("conflict");
-      a.push({ ...b, id: randSuffix() + randSuffix(), uid: current().uid }); save(K.b, a);
+      const id = randSuffix() + randSuffix();
+      a.push({ ...b, id, uid: current().uid }); save(K.b, a); return id;
     },
     async remove(b) { save(K.b, load(K.b, "[]").filter((x) => x.id !== b.id)); },
     async login(u, pw) {
@@ -113,7 +115,8 @@ function demoBackend() {
     const all = load(K.b, "[]"); const x = all.find((y) => y.id === b.id);
     const okTime = kind === "in" ? x && !x.checkInAt && checkInOpen(x, now) : x && checkOutOpen(x, now);
     if (!okCode || !okTime) throw mkErr("permission-denied");
-    if (kind === "in") { x.checkInAt = now; x.checkInCode = code; } else { x.checkOutAt = now; x.checkOutCode = code; }
+    if (kind === "in") { x.checkInAt = now; x.checkInCode = code; }
+    else { x.checkOutAt = now; x.checkOutCode = code; const ne = earlyEnd(x, new Date().getHours() * 60 + new Date().getMinutes(), STEP); if (ne) { x.bookedEnd = x.end; x.end = ne; } }
     save(K.b, all);
   }
 }
@@ -166,7 +169,7 @@ async function firebaseBackend() {
       // One lock per 15-min step: the rules only allow creating a lock that doesn't exist yet,
       // so two people can never hold the same time even if they press "Confirm" at the same moment.
       for (const id of lockIds(b)) batch.set(F.doc(db, "locks", id), { bookingId: ref.id, uid, date: b.date, m: Number(id.split("_")[1]) });
-      try { await batch.commit(); }
+      try { await batch.commit(); return ref.id; }
       catch (e) { if (e.code === "permission-denied") throw new Error("conflict"); throw e; }
     },
     async remove(b) {
@@ -238,7 +241,17 @@ async function firebaseBackend() {
       catch (e) { throw Object.assign(new Error(e.code || e.message), { code: e.code }); }
     },
     async checkOut(b, code) {
-      try { await F.updateDoc(F.doc(db, "bookings", b.id), { checkOutAt: F.serverTimestamp(), checkOutCode: code }); }
+      const base = { checkOutAt: F.serverTimestamp(), checkOutCode: code };
+      const now = new Date(), ne = earlyEnd(b, now.getHours() * 60 + now.getMinutes(), STEP);
+      if (ne) { // finished early: shorten the booking and release the rest of the slot
+        try {
+          const batch = F.writeBatch(db);
+          batch.update(F.doc(db, "bookings", b.id), { ...base, end: ne, bookedEnd: b.end });
+          for (let m = ne; m < b.end; m += STEP) batch.delete(F.doc(db, "locks", `${b.date}_${m}`));
+          await batch.commit(); return;
+        } catch (e) { console.warn("early release failed, plain check-out", e.code); }
+      }
+      try { await F.updateDoc(F.doc(db, "bookings", b.id), base); }
       catch (e) { throw Object.assign(new Error(e.code || e.message), { code: e.code }); }
     },
     async noShowsFor(username) {
@@ -437,7 +450,7 @@ $("#membersBody").addEventListener("click", async (e) => {
 });
 
 /* ---------------- dashboard ---------------- */
-const dur = (b) => b.end - b.start;
+const dur = (b) => (b.bookedEnd ?? b.end) - b.start;
 const fmtHM = (m) => { m = Math.round(m); const h = Math.floor(m / 60), mm = m % 60; return h ? `${h} h${mm ? ` ${mm} min` : ""}` : `${mm} min`; };
 const endAt = (b) => new Date(minuteAt(b.date, b.end));
 const isDone = (b) => endAt(b) <= new Date();
@@ -459,7 +472,7 @@ function att(b) {
   if (!needsCheckIn(b)) return isDone(b) ? { key: "done", label: "Completed", cls: "att", used: dur(b), final: true } : { key: "up", label: "Upcoming", cls: "up", used: null };
   const ci = tsMs(b.checkInAt), co = tsMs(b.checkOutAt), st = minuteAt(b.date, b.start), en = minuteAt(b.date, b.end);
   if (ci) {
-    const late = ci > st + CI.lateAfterMinutes * 60000;
+    const late = !b.walkIn && ci > st + CI.lateAfterMinutes * 60000;
     if (co) return { key: late ? "late" : "att", label: late ? "Attended · late" : "Attended", cls: late ? "late" : "att", used: Math.max(0, (co - ci) / 60000), final: true, ci, co };
     if (now <= minuteAt(b.date, b.end + CI.checkOutAfterEndMinutes)) return { key: "use", label: "In use", cls: "use", used: null, ci };
     return { key: "noout", label: "No check-out", cls: "noout", used: Math.max(0, (en - ci) / 60000), final: true, ci };
@@ -469,21 +482,21 @@ function att(b) {
 }
 const ATTENDED = new Set(["att", "late", "noout", "done"]);
 function summarize(list, r) {
-  let used = 0, booked = 0, sessions = 0, late = 0, noshows = 0, tracked = 0, last = null;
+  let used = 0, booked = 0, sessions = 0, late = 0, noshows = 0, tracked = 0, last = null, walkins = 0;
   for (const b of list) {
     if (b.type === "maintenance") continue;
     const s = att(b);
     if (!s.final || !inRange(b, r)) continue;
     if (s.key === "noshow") { noshows++; tracked++; continue; }
     if (ATTENDED.has(s.key)) {
-      sessions++; used += s.used; booked += dur(b);
+      sessions++; used += s.used; booked += dur(b); if (b.walkIn) walkins++;
       if (s.key === "late") late++;
       if (needsCheckIn(b)) tracked++;
       if (!last || b.date > last) last = b.date;
     }
   }
   const attendedTracked = tracked - noshows;
-  return { used, booked, sessions, late, noshows, rate: tracked ? Math.round((attendedTracked / tracked) * 100) : null, last };
+  return { used, booked, sessions, late, noshows, walkins, rate: tracked ? Math.round((attendedTracked / tracked) * 100) : null, last };
 }
 function banUntilFor(username) {
   const ms = dash.members.filter((m) => m.username === username && m.active).map((m) => tsMs(m.banUntil) || 0);
@@ -504,17 +517,17 @@ function historyHtml(list, r, username) {
   if (ban) h += `<p class="banbox">Booking paused until <b>${fmtWhen(ban)}</b> (${CONFIG.noShowPolicy.limit} no-shows in ${CONFIG.noShowPolicy.windowDays} days).${user?.isAdmin ? ` <button type="button" class="link" data-lift="${esc(username)}">Lift ban</button>` : ""}</p>`;
   h += statCards([
     ["Time used", fmtHM(S.used), `booked ${fmtHM(S.booked)}${r.from ? " · this period" : ""}`],
-    ["Sessions attended", S.sessions, S.sessions ? `avg ${fmtHM(S.used / S.sessions)}${S.late ? ` · ${S.late} late` : ""}` : ""],
+    ["Sessions attended", S.sessions, S.sessions ? `avg ${fmtHM(S.used / S.sessions)}${S.walkins ? ` · ${S.walkins} walk-in${S.walkins > 1 ? "s" : ""}` : ""}${S.late ? ` · ${S.late} late` : ""}` : ""],
     ["Attendance", S.rate == null ? "—" : S.rate + "%", `${S.noshows} no-show${S.noshows === 1 ? "" : "s"}`],
     ["Upcoming", upcoming.length, upcoming[0] ? `next: ${fmtDate(upcoming[0].date)}, ${fmt(upcoming[0].start)}` : ""],
   ]);
   const past = list.filter((b) => b.type !== "maintenance" && att(b).final && inRange(b, r)).sort((a, b) => (b.date + pad(b.start)).localeCompare(a.date + pad(a.start)));
   const rows = [...upcoming, ...past];
   h += `<div class="tbl-wrap"><table class="mtable hist"><thead><tr><th>Date</th><th>Booked</th><th>In – Out</th><th>Used</th><th>Purpose</th><th>Status</th></tr></thead><tbody>` +
-    (rows.length ? rows.map((b) => { const s = att(b); return `<tr><td>${fmtDate(b.date, { day: "numeric", month: "short", year: "numeric" })}</td><td>${fmt(b.start)}–${fmt(b.end)}</td>
+    (rows.length ? rows.map((b) => { const s = att(b); return `<tr><td>${fmtDate(b.date, { day: "numeric", month: "short", year: "numeric" })}</td><td>${fmt(b.start)}–${fmt(b.bookedEnd ?? b.end)}${b.bookedEnd ? `<div class="sub">freed from ${fmt(b.end)}</div>` : ""}</td>
       <td>${s.ci ? hhmm(s.ci) + " – " + (s.co ? hhmm(s.co) : "…") : "—"}</td><td>${s.used == null ? "—" : fmtHM(s.used)}</td>
       <td>${esc(purposeList(b).join(", "))}${b.spec ? `<div class="sub">${esc(b.spec)}</div>` : ""}</td>
-      <td><span class="pill ${s.cls}">${s.label}</span>${b._noshow && user?.isAdmin ? ` <button type="button" class="link" data-forgive="${esc(b.id)}">Forgive</button>` : ""}</td></tr>`; }).join("")
+      <td>${b.walkIn ? `<span class="pill wi">Walk-in</span> ` : ""}<span class="pill ${s.cls}">${s.label}</span>${b._noshow && user?.isAdmin ? ` <button type="button" class="link" data-forgive="${esc(b.id)}">Forgive</button>` : ""}</td></tr>`; }).join("")
       : `<tr><td colspan="6" class="empty">No bookings ${r.from ? "in this period" : "yet"}.</td></tr>`) +
     `</tbody></table></div><p class="hint">“Used” is check-in to check-out time. If someone forgets to check out, the booking end counts. Bookings before ${fmtDate(CI.startDate, { day: "numeric", month: "short", year: "numeric" })} count their booked time. Cancelled bookings aren't counted.</p>`;
   return h;
@@ -535,7 +548,7 @@ function usersHtml(r) {
   const byGroup = (g) => fmtHM(rows.filter((x) => x.group === g).reduce((s, x) => s + x.S.used, 0));
   let h = statCards([
     ["Total time used", fmtHM(T.used), `maintenance ${fmtHM(maint)}${r.from ? " · this period" : ""}`],
-    ["Sessions attended", T.sessions, `${rows.filter((x) => x.S.sessions).length} active users`],
+    ["Sessions attended", T.sessions, `${rows.filter((x) => x.S.sessions).length} active users${T.walkins ? ` · ${T.walkins} walk-in${T.walkins > 1 ? "s" : ""}` : ""}`],
     ["Attendance", T.rate == null ? "—" : T.rate + "%", `${T.noshows} no-show${T.noshows === 1 ? "" : "s"} · ${rows.filter((x) => x.ban).length} paused`],
     ["By group", `${byGroup("female")} · ${byGroup("male")}`, "female · male"],
   ]);
@@ -543,7 +556,7 @@ function usersHtml(r) {
   h += `<div class="tbl-wrap"><table class="mtable users"><thead><tr><th>Name</th><th>Group</th><th>Sessions</th><th>Time used</th><th>Attendance</th><th>No-shows</th><th>Last used</th><th>Upcoming</th><th></th></tr></thead><tbody>` +
     (rows.length ? rows.map((x) => `<tr data-user="${esc(x.key)}">
       <td>${esc(x.name)}<div class="sub"><code>${esc(x.username)}</code>${x.active ? "" : " · removed"}</div></td><td>${esc(groupLabel(x.group))}</td>
-      <td>${x.S.sessions}</td><td><div class="bar"><i style="width:${Math.round((x.S.used / maxM) * 100)}%"></i></div>${fmtHM(x.S.used)}</td>
+      <td>${x.S.sessions}${x.S.walkins ? `<div class="sub">${x.S.walkins} walk-in${x.S.walkins > 1 ? "s" : ""}</div>` : ""}</td><td><div class="bar"><i style="width:${Math.round((x.S.used / maxM) * 100)}%"></i></div>${fmtHM(x.S.used)}</td>
       <td>${x.S.rate == null ? "—" : x.S.rate + "%"}</td><td>${x.S.noshows || "—"}${x.ban ? ` <span class="pill ban" title="Paused until ${fmtWhen(x.ban)}">paused</span>` : ""}</td>
       <td>${x.S.last ? fmtDate(x.S.last, { day: "numeric", month: "short" }) : "—"}</td><td>${x.up || "—"}</td>
       <td><button class="link" data-view="${esc(x.key)}">History</button></td></tr>`).join("")
@@ -608,10 +621,10 @@ $("#dashDlg").addEventListener("click", async (e) => {
 });
 $("#dashCsv").addEventListener("click", () => {
   const r = periodRange($("#dashPeriod").value);
-  const head = ["date", "start", "end", "booked_min", "check_in", "check_out", "used_min", "status", "name", "username", "group", "purposes", "specification", "type"];
+  const head = ["date", "start", "end", "booked_min", "check_in", "check_out", "used_min", "status", "walk_in", "name", "username", "group", "purposes", "specification", "type"];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = dash.all.filter((b) => inRange(b, r)).sort((a, b) => (a.date + pad(a.start)).localeCompare(b.date + pad(b.start)))
-    .map((b) => { const s = att(b); return [b.date, fmt(b.start), fmt(b.end), dur(b), s.ci ? hhmm(s.ci) : "", s.co ? hhmm(s.co) : "", s.used == null ? "" : Math.round(s.used), b.type === "maintenance" ? "maintenance" : s.label,
+    .map((b) => { const s = att(b); return [b.date, fmt(b.start), fmt(b.bookedEnd ?? b.end), dur(b), s.ci ? hhmm(s.ci) : "", s.co ? hhmm(s.co) : "", s.used == null ? "" : Math.round(s.used), b.type === "maintenance" ? "maintenance" : s.label, b.walkIn ? "yes" : "no",
       b.name, b.username || "", b.gender, purposeList(b).join("; "), b.spec || "", b.type].map(q).join(","); });
   const blob = new Blob(["﻿" + [head.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -683,7 +696,7 @@ function render() {
       html += `<button class="bk ${isMine(b) ? "mine" : ""} ${b.type === "maintenance" ? "maint" : ""} ${inUse ? "in" : ""}" data-id="${b.id}"
         style="top:calc(${px(b.start)} + 1px);height:calc(${h / 60} * var(--hour) - 2px)" title="${esc(b.name)} · ${fmt(b.start)}–${fmt(b.end)}">
         <span class="t">${mark}${fmt(b.start)}–${fmt(b.end)}</span>
-        <span class="n">${b.type === "maintenance" ? "Maintenance" : esc(b.name)}</span>
+        <span class="n">${b.type === "maintenance" ? "Maintenance" : esc(b.name)}${b.walkIn ? ` <span class="wi">walk-in</span>` : ""}</span>
         ${h >= 60 ? `<span class="p">${esc(purposeShort(b))}</span>` : ""}</button>`;
     }
     html += `</div>`;
@@ -858,6 +871,7 @@ function openDetail(b) {
   ];
   const pl = purposeList(b);
   if (b.type !== "maintenance") rows.push(["Group", groupLabel(b.gender)]);
+  if (b.walkIn) rows.push(["Type", "Walk-in (no advance booking)"]);
   let html = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
   if (b.type === "maintenance") html += `<dt>Note</dt><dd>${esc(b.spec || b.purpose)}</dd>`;
   else {
@@ -952,9 +966,10 @@ function myBookingsToday() {
   const t = todayStr();
   return [...windowCache.values(), ...bookings].filter((b, i, arr) => arr.findIndex((x) => x.id === b.id) === i && b.date === t && isMine(b) && needsCheckIn(b));
 }
-function handleCode(code) {
+async function handleCode(code) {
   if (!user) { pendingCode = code; toast("Sign in to check in"); return openLogin(); }
   if (!user.member) { toast("Admin accounts don't check in. Use a member account."); return; }
+  try { const m = await backend.memberDoc(); if (m) user.member = { ...user.member, banUntil: m.banUntil }; } catch {}
   const mine = myBookingsToday().sort((a, b) => a.start - b.start);
   const out = mine.find((b) => checkOutOpen(b));
   const inn = mine.find((b) => !tsMs(b.checkInAt) && checkInOpen(b));
@@ -970,27 +985,62 @@ function handleCode(code) {
     $("#ckTitle").textContent = "Check out";
     $("#ckText").innerHTML = `Finish your session <b>${fmt(out.start)}–${fmt(out.end)}</b>${early ? " early" : ""}?<br><span class="hint">Leave the microscope on 4x, light off, dust cover on.</span>`;
     $("#ckGo").textContent = "✓ Check out";
+  } else if (walkInOffer(code)) {
+    return;
   } else {
     ckAction = null; $("#ckGo").hidden = true;
     $("#ckTitle").textContent = "Nothing to check in";
     const next = mine.find((b) => minuteAt(b.date, b.start) > Date.now());
     $("#ckText").innerHTML = next
       ? `Your next booking today is <b>${fmt(next.start)}–${fmt(next.end)}</b>. Check-in opens at ${fmt(next.start - CI.earlyMinutes)}.`
-      : `You don't have a booking open for check-in right now. Check-in opens ${CI.earlyMinutes} min before your booking and closes ${CI.graceMinutes} min after it starts.`;
+      : `You don't have a booking open for check-in right now.${walkInBlock ? ` A walk-in isn't possible either: ${esc(walkInBlock)}` : ""}`;
   }
   $("#checkDlg").showModal();
+}
+// No booking open, but the microscope is free → offer a walk-in session (same rules as booking)
+let walkInBlock = "";
+function walkInOffer(code) {
+  const m = user.member, t = todayStr(), nm = nowMin();
+  const until = tsMs(m.banUntil);
+  if (until && until > Date.now()) { walkInBlock = banText(until); return false; }
+  const days = upcomingDays([...windowCache.values(), ...bookings], m.username, t, nm);
+  if (!days.has(t) && days.size >= CONFIG.maxDaysPerPerson) { walkInBlock = `You already have bookings on ${CONFIG.maxDaysPerPerson} days, so a walk-in today isn't possible.`; return false; }
+  const plan = planWalkIn(CONFIG, bookingsFor(t), m.gender, parseYmd(t).getDay(), nm);
+  if (!plan.ok) { walkInBlock = plan.why; return false; }
+  walkInBlock = "";
+  ckAction = { kind: "walkin", code, plan };
+  $("#ckTitle").textContent = "Walk-in session";
+  $("#ckText").innerHTML = `You have no booking right now, but the microscope is free. Use it as a <b>walk-in</b> from <b>${fmt(plan.start)}</b>?` +
+    walkInFormHtml(CONFIG, plan, esc) + `<span class="hint">Remember: start with the 4x objective.</span>`;
+  $("#ckGo").textContent = "✓ Start walk-in";
+  $("#checkDlg").showModal();
+  return true;
+}
+async function startWalkIn() {
+  const box = $("#ckText"), m = user.member, p = ckAction.plan;
+  const end = Number(box.querySelector("[name=wiEnd]").value), purpose = box.querySelector("[name=wiPurpose]").value, spec = box.querySelector("[name=wiSpec]").value.trim();
+  if (!purpose) throw new Error("Choose a purpose.");
+  if (purpose === "Other" && !spec) throw new Error("You chose “Other”, so please add a specification.");
+  const b = { date: todayStr(), start: p.start, end, name: m.name, username: m.username, gender: m.gender, purposes: [purpose], spec,
+    purpose: (purpose + (spec ? " — " + spec : "")).slice(0, 400), type: "booking", walkIn: true };
+  const id = await backend.create(b);
+  try { await backend.checkIn({ ...b, id }, ckAction.code); }
+  catch (e) { try { await backend.remove({ ...b, id }); } catch {} throw e; }
+  toast(`Walk-in started until ${fmt(end)}. Check out when you finish.`);
 }
 $("#ckGo").addEventListener("click", async () => {
   if (!ckAction) return;
   $("#ckGo").disabled = true; $("#ckError").textContent = "";
   try {
+    if (ckAction.kind === "walkin") { await startWalkIn(); $("#checkDlg").close(); return; }
     if (ckAction.kind === "in") { await backend.checkIn(ckAction.b, ckAction.code); toast("Checked in. Enjoy your session"); }
-    else { await backend.checkOut(ckAction.b, ckAction.code); toast("Checked out. Thank you!"); }
+    else { await backend.checkOut(ckAction.b, ckAction.code); toast("Checked out. Thank you! Any unused time is free for others now."); }
     $("#checkDlg").close();
   } catch (e) {
     $("#ckError").textContent = /permission/.test(e.code || e.message)
       ? "That QR code has expired or the time window has closed. Scan the code on the PC screen again."
-      : "Couldn't save: " + (e.message || e);
+      : e.message === "conflict" ? "Someone just booked that time. Scan again to see what's free."
+      : /purpose|specification/.test(e.message) ? e.message : "Couldn't save: " + (e.message || e);
   } finally { $("#ckGo").disabled = false; }
 });
 // Opening the app from the QR (phone camera) → ?checkin=CODE

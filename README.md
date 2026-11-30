@@ -35,6 +35,8 @@ A shared booking calendar for the lab's Olympus BX53 + EP50 camera. Lab members 
   - Check-out is accepted until 60 min after the end. If someone forgets, the booking end time counts.
   - **3 no-shows in 30 days = 7-day booking pause.** Admins can **Forgive** a no-show or **Lift ban** in the Dashboard or on the Members page.
   - Bookings before **1 Dec 2026** don't need check-in.
+- **Walk-ins:** if a member checks in with no booking and the microscope is free, they can start a walk-in on the spot. They pick an end time and a purpose. The same group, time and 3-day rules apply, and paused members can't walk in. Walk-ins are tagged on the calendar, in dashboards and in the CSV.
+- **Finishing early:** checking out early frees the rest of the slot (to the next 15 minutes) for others. The original booked time is kept in the history.
 - The lab PC must be on and online during lab hours. Without it, nobody can check in.
 
 ## Admin: managing members

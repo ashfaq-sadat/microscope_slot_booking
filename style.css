@@ -248,3 +248,9 @@ dialog.dash .detail > * { min-width: 0; }
 .pill.use { background: #dff0ff; color: #1d5c96; }
 .pill.ban { background: #b3261e; color: #fff; }
 .banbox { background: #fff4f3; border: 1px solid #f0c9c6; color: #8c1d16; border-radius: 8px; padding: 8px 10px; font-size: .86rem; margin: 0; }
+
+/* Walk-in */
+.walkin { display: grid; gap: 8px; margin: 10px 0 6px; }
+.walkin label { font-size: .82rem; }
+.bk .wi { font-size: .62rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; background: rgba(255,255,255,.25); border-radius: 4px; padding: 0 4px; margin-left: 2px; }
+.pill.wi { background: #e6e1f8; color: #4a3a8c; }

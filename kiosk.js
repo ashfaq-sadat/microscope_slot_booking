@@ -1,8 +1,9 @@
 // BX53 check-in screen for the lab PC beside the microscope.
 // Shows a QR code that changes every minute. Members scan it to check in / out.
 // It also releases no-shows (frees the slot) and applies the no-show booking ban.
-import { CONFIG } from "./config.js?v=11";
+import { CONFIG } from "./config.js?v=12";
 import qrcode from "./vendor/qrcode.mjs";
+import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=12";
 
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, "0");
@@ -51,9 +52,17 @@ function demoBackend() {
           const k = load(K.k, "null"); const all = load(K.b, "[]"); const x = all.find((y) => y.id === b.id);
           const ok = k && (code === k.code || code === k.prev) && x && x.username === m.username && (kind === "in" ? !x.checkInAt && checkInOpen(x) : checkOutOpen(x));
           if (!ok) throw Object.assign(new Error("denied"), { code: "permission-denied" });
-          if (kind === "in") { x.checkInAt = Date.now(); x.checkInCode = code; } else { x.checkOutAt = Date.now(); x.checkOutCode = code; }
+          if (kind === "in") { x.checkInAt = Date.now(); x.checkInCode = code; }
+          else { x.checkOutAt = Date.now(); x.checkOutCode = code; const n = new Date(), ne = earlyEnd(x, n.getHours() * 60 + n.getMinutes(), STEP); if (ne) { x.bookedEnd = x.end; x.end = ne; } }
           save(K.b, all);
         },
+        async create(b) {
+          const all = load(K.b, "[]");
+          if (all.some((x) => x.date === b.date && x.start < b.end && b.start < x.end)) throw new Error("conflict");
+          const id = Math.random().toString(36).slice(2, 10); all.push({ ...b, id, uid: m.uid }); save(K.b, all); return id;
+        },
+        async remove(b) { save(K.b, load(K.b, "[]").filter((x) => x.id !== b.id)); },
+        async myBookings() { return load(K.b, "[]").filter((x) => x.username === m.username); },
         async end() {},
       };
     },
@@ -137,7 +146,34 @@ async function firebaseBackend() {
         member: ms.data(),
         async stamp(b, kind, code) {
           const f = kind === "in" ? { checkInAt: F.serverTimestamp(), checkInCode: code } : { checkOutAt: F.serverTimestamp(), checkOutCode: code };
+          const n = new Date(), ne = kind === "out" ? earlyEnd(b, n.getHours() * 60 + n.getMinutes(), STEP) : null;
+          if (ne) { // finished early: shorten the booking and release the rest of the slot
+            try {
+              const batch = F.writeBatch(tDb);
+              batch.update(F.doc(tDb, "bookings", b.id), { ...f, end: ne, bookedEnd: b.end });
+              for (let m = ne; m < b.end; m += STEP) batch.delete(F.doc(tDb, "locks", `${b.date}_${m}`));
+              await batch.commit(); return;
+            } catch (e) { console.warn("early release failed, plain check-out", e.code); }
+          }
           await F.updateDoc(F.doc(tDb, "bookings", b.id), f);
+        },
+        async create(b) {
+          const ref = F.doc(F.collection(tDb, "bookings")), uid = tAuth.currentUser.uid;
+          const batch = F.writeBatch(tDb);
+          batch.set(ref, { ...b, uid, createdAt: F.serverTimestamp() });
+          for (const lid of lockIds(b)) batch.set(F.doc(tDb, "locks", lid), { bookingId: ref.id, uid, date: b.date, m: Number(lid.split("_")[1]) });
+          try { await batch.commit(); } catch (e) { if (e.code === "permission-denied") throw new Error("conflict"); throw e; }
+          return ref.id;
+        },
+        async remove(b) {
+          const batch = F.writeBatch(tDb);
+          batch.delete(F.doc(tDb, "bookings", b.id));
+          for (const lid of lockIds(b)) batch.delete(F.doc(tDb, "locks", lid));
+          await batch.commit();
+        },
+        async myBookings() {
+          const q = await F.getDocs(F.query(F.collection(tDb, "bookings"), F.where("username", "==", ms.data().username)));
+          return q.docs.map((d) => ({ id: d.id, ...d.data() }));
         },
         end,
       };
@@ -181,7 +217,7 @@ function renderToday() {
   const now = Date.now();
   const list = [...today].sort((a, b) => a.start - b.start);
   $("#todayTitle").textContent = "Today · " + new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  $("#todayList").innerHTML = list.length ? list.map((b) => { const [t, c] = statusOf(b, now); return `<li><span class="t">${fmt(b.start)}–${fmt(b.end)}</span><span>${esc(b.type === "maintenance" ? "Maintenance" : b.name)}</span><span class="${c}">${t}</span></li>`; }).join("")
+  $("#todayList").innerHTML = list.length ? list.map((b) => { const [t, c] = statusOf(b, now); return `<li><span class="t">${fmt(b.start)}–${fmt(b.end)}</span><span>${esc(b.type === "maintenance" ? "Maintenance" : b.name)}${b.walkIn ? ` <span class="pill wi">walk-in</span>` : ""}</span><span class="${c}">${t}</span></li>`; }).join("")
     : `<li class="empty">No bookings today.</li>`;
   const cur = list.find((b) => now >= minuteAt(b.date, b.start - CI.earlyMinutes) && now < minuteAt(b.date, b.end));
   const nxt = list.find((b) => minuteAt(b.date, b.start) > now);
@@ -229,6 +265,34 @@ async function runKiosk() {
   setInterval(housekeeping, 60000); housekeeping();
 }
 
+/* ---------- walk-in on this PC ---------- */
+// Returns "" when a walk-in was offered, otherwise the reason it isn't possible.
+async function walkInCheck() {
+  const m = pc.member, now = new Date(), t = ymd(now), nm = now.getHours() * 60 + now.getMinutes();
+  const until = tsMs(m.banUntil);
+  if (until && until > Date.now()) return `your booking is paused until ${new Date(until).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} (${NS.limit} no-shows).`;
+  const days = upcomingDays(await pc.myBookings(), m.username, t, nm);
+  if (!days.has(t) && days.size >= CONFIG.maxDaysPerPerson) return `you already have bookings on ${CONFIG.maxDaysPerPerson} days.`;
+  const plan = planWalkIn(CONFIG, today, m.gender, now.getDay(), nm);
+  if (!plan.ok) return plan.why;
+  pcAction = { kind: "walkin", plan };
+  $("#pcTitle").textContent = `Hello, ${m.name}`;
+  $("#pcText").innerHTML = `No booking right now, but the microscope is free. Use it as a <b>walk-in</b> from <b>${fmt(plan.start)}</b>?` + walkInFormHtml(CONFIG, plan, esc);
+  $("#pcGo").textContent = "✓ Start walk-in";
+  return "";
+}
+async function startWalkIn() {
+  const box = $("#pcText"), m = pc.member, p = pcAction.plan;
+  const end = Number(box.querySelector("[name=wiEnd]").value), purpose = box.querySelector("[name=wiPurpose]").value, spec = box.querySelector("[name=wiSpec]").value.trim();
+  if (!purpose) throw new Error("Choose a purpose.");
+  if (purpose === "Other" && !spec) throw new Error("You chose “Other”, so please add a specification.");
+  const b = { date: ymd(new Date()), start: p.start, end, name: m.name, username: m.username, gender: m.gender, purposes: [purpose], spec,
+    purpose: (purpose + (spec ? " — " + spec : "")).slice(0, 400), type: "booking", walkIn: true };
+  const id = await pc.create(b);
+  try { await pc.stamp({ ...b, id }, "in", code); } catch (e) { try { await pc.remove({ ...b, id }); } catch {} throw e; }
+  return end;
+}
+
 /* ---------- check in / out on this PC ---------- */
 let pc = null, pcAction = null, pcIdle = null;
 function pcReset() {
@@ -260,14 +324,18 @@ $("#pcForm").addEventListener("submit", async (e) => {
       if (inn) { pcAction = { kind: "in", b: inn }; $("#pcText").innerHTML = `Start your session <b>${fmt(inn.start)}–${fmt(inn.end)}</b>?<br><span class="hint">Remember: start with the 4x objective.</span>`; $("#pcGo").textContent = "✓ Check in"; }
       else if (out) { const early = Date.now() < minuteAt(out.date, out.end); pcAction = { kind: "out", b: out }; $("#pcText").innerHTML = `Finish your session <b>${fmt(out.start)}–${fmt(out.end)}</b>${early ? " early" : ""}?<br><span class="hint">Leave it on 4x, light off, dust cover on.</span>`; $("#pcGo").textContent = "✓ Check out"; }
       else {
+        const why = await walkInCheck();
+        if (!why) return;   // walk-in offered
         const next = mine.find((b) => minuteAt(b.date, b.start) > Date.now());
-        $("#pcText").innerHTML = next ? `Your next booking today is <b>${fmt(next.start)}–${fmt(next.end)}</b>. Check-in opens at ${fmt(next.start - CI.earlyMinutes)}.` : `You have no booking open for check-in right now.`;
-        $("#pcGo").hidden = true; pc.end(); pc = null; setTimeout(pcClose, 8000);
+        $("#pcText").innerHTML = next ? `Your next booking today is <b>${fmt(next.start)}–${fmt(next.end)}</b>. Check-in opens at ${fmt(next.start - CI.earlyMinutes)}.`
+          : `You have no booking open for check-in right now. A walk-in isn't possible either: ${esc(why)}`;
+        $("#pcGo").hidden = true; pc.end(); pc = null; setTimeout(pcClose, 10000);
       }
     } else if (pcAction) {
       // Step 2: record it with the code currently on screen, then sign out
-      await pc.stamp(pcAction.b, pcAction.kind, code);
-      const done = pcAction.kind === "in" ? "Checked in. Enjoy your session!" : "Checked out. Thank you!";
+      let done;
+      if (pcAction.kind === "walkin") { const end = await startWalkIn(); done = `Walk-in started until ${fmt(end)}. Check out here when you finish.`; }
+      else { await pc.stamp(pcAction.b, pcAction.kind, code); done = pcAction.kind === "in" ? "Checked in. Enjoy your session!" : "Checked out. Thank you! Any unused time is free now."; }
       await pc.end(); pc = null; pcAction = null;
       $("#pcTitle").textContent = "Done"; $("#pcText").innerHTML = `<b>${done}</b><br><span class="hint">You've been signed out.</span>`; $("#pcGo").hidden = true;
       setTimeout(pcClose, 3500);
@@ -276,7 +344,8 @@ $("#pcForm").addEventListener("submit", async (e) => {
     const c = ex.code || "";
     $("#pcErr").textContent = /invalid-credential|wrong-password|user-not-found/.test(c) ? "Wrong username or password."
       : /too-many-requests/.test(c) ? "Too many attempts. Wait a few minutes."
-      : /permission/.test(c) ? "Couldn't record it (the time window may have closed). Ask the lab admin." : (ex.message || String(ex));
+      : /permission/.test(c) ? "Couldn't record it (the time window may have closed). Ask the lab admin."
+      : ex.message === "conflict" ? "Someone just booked that time. Please start again." : (ex.message || String(ex));
     if (!pcAction) { pc?.end(); pc = null; }
   } finally { $("#pcGo").disabled = false; }
 });

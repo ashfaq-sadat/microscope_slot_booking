@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// BX53 booking — Firestore security rules (member accounts + QR check-in)
+// BX53 booking — Firestore security rules (member accounts + QR check-in + walk-ins)
 // Paste into Firebase console → Firestore Database → Rules → Publish.
 // Keep the numbers in sync with config.js (minutes after midnight).
 
@@ -101,7 +101,10 @@ service cloud.firestore {
       allow delete: if (signedIn() && noShow(resource.data)
             && existsAfter(/databases/$(database)/documents/noshows/$(id)))
         || isAdmin()
-        || (isMember() && resource.data.username == me().username && request.time < startTs(resource.data));
+        || (isMember() && resource.data.username == me().username && request.time < startTs(resource.data))
+        // Undo a walk-in whose check-in step failed (so it doesn't become a no-show)
+        || (isMember() && resource.data.username == me().username && resource.data.get('walkIn', false) == true
+            && !('checkInAt' in resource.data) && request.time < startTs(resource.data) + duration.value(20, 'm'));
       // Check in / check out: only the booking's member, only with the live QR code, only in the time window.
       allow update: if isMember() && resource.data.username == me().username && tracked(resource.data) && (
           ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInAt', 'checkInCode'])
@@ -110,11 +113,18 @@ service cloud.firestore {
             && validCode(request.resource.data.checkInCode)
             && request.time >= startTs(resource.data) - duration.value(10, 'm')
             && request.time <= startTs(resource.data) + duration.value(15, 'm') )
-        || ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOutAt', 'checkOutCode'])
+        || ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOutAt', 'checkOutCode', 'end', 'bookedEnd'])
             && ('checkInAt' in resource.data) && !('checkOutAt' in resource.data)
             && request.resource.data.checkOutAt == request.time
             && validCode(request.resource.data.checkOutCode)
-            && request.time <= endTs(resource.data) + duration.value(60, 'm') )
+            && request.time <= endTs(resource.data) + duration.value(60, 'm')
+            // finishing early may shorten the booking to the next 15-min mark (frees the rest of the slot)
+            && ( request.resource.data.end == resource.data.end
+              || ( request.resource.data.end is int && request.resource.data.end % 15 == 0
+                && request.resource.data.end > resource.data.start && request.resource.data.end < resource.data.end
+                && request.resource.data.bookedEnd == resource.data.end
+                && endTs(request.resource.data) >= request.time
+                && endTs(request.resource.data) <= request.time + duration.value(15, 'm') ) ) )
       );
     }
 
