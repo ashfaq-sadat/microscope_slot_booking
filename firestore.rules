@@ -71,7 +71,7 @@ service cloud.firestore {
              < request.time + duration.value(7, 'd');
     }
 
-    // Workdays: female 08:00–14:00, male 08:00–20:00. Off days: male only. Max 4 h.
+    // Workdays: female 08:00–17:00, male 08:00–20:00 (before 17:00 only if free). Off days: male only. Max 4 h.
     // Name, username and group must match the member record, so nobody can book as someone else.
     function validMemberBooking(d) {
       let m = me();
@@ -81,7 +81,7 @@ service cloud.firestore {
         && !('checkInAt' in d) && !('checkOutAt' in d)
         && d.end - d.start <= 240
         && inWindow(d)
-        && ((m.gender == 'female' && d.end <= 840 && !isOffDay(d))
+        && ((m.gender == 'female' && d.end <= 1020 && !isOffDay(d))
          || (m.gender == 'male'));
     }
 

@@ -15,7 +15,7 @@ A shared booking calendar for the lab's Olympus BX53 + EP50 camera. Lab members 
 
 **Rules built in**
 - Hours: 8:00 AM–8:00 PM
-- Workdays (Sun–Thu): 8:00 AM–2:00 PM is female priority, but male members can also book any slot there that is still free. 2:00–8:00 PM is for male members only
+- Workdays (Sun–Thu): 8:00 AM–5:00 PM is female priority, but male members can also book any slot there that is still free. 5:00–8:00 PM is for male members only
 - Off days (Fri & Sat): male members only, all day
 - Bookings open for 7 days (today plus the next 6)
 - Each person can hold bookings on at most 3 different days

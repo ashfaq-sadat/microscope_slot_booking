@@ -1,9 +1,9 @@
 // BX53 check-in screen for the lab PC beside the microscope.
 // Shows a QR code that changes every minute. Members scan it to check in / out.
 // It also releases no-shows (frees the slot) and applies the no-show booking ban.
-import { CONFIG } from "./config.js?v=12";
+import { CONFIG } from "./config.js?v=13";
 import qrcode from "./vendor/qrcode.mjs";
-import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=12";
+import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=13";
 
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, "0");

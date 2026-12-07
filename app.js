@@ -1,5 +1,5 @@
-import { CONFIG } from "./config.js?v=12";
-import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=12";
+import { CONFIG } from "./config.js?v=13";
+import { planWalkIn, upcomingDays, walkInFormHtml, earlyEnd } from "./walkin.js?v=13";
 
 /* ---------------- helpers ---------------- */
 const $ = (s) => document.querySelector(s);

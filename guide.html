@@ -12,7 +12,7 @@
   <link rel="icon" href="bau-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=13" />
   <style>
     body { font-family: "IBM Plex Sans", "Noto Sans Bengali", system-ui, sans-serif; }
     .g-wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
@@ -184,7 +184,7 @@
   </footer>
 
   <script type="module">
-    import { CONFIG } from "./config.js?v=8";
+    import { CONFIG } from "./config.js?v=13";
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     document.querySelector("#guideHelp").innerHTML =
       `<b>Problem with the microscope?</b> Contact ${esc(CONFIG.accessContact)}, email: <a href="mailto:${esc(CONFIG.accessEmail)}">${esc(CONFIG.accessEmail)}</a>.`;

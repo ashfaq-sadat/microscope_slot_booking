@@ -32,7 +32,7 @@ export const CONFIG = {
   provider: "Nexalyze Lab",
   providerUrl: "https://www.nexalyzelab.com",
 
-  // Times are minutes after midnight (480 = 8:00 AM, 840 = 2:00 PM, 1200 = 8:00 PM)
+  // Times are minutes after midnight (480 = 8:00 AM, 1020 = 5:00 PM, 1200 = 8:00 PM)
   dayStart: 480,
   dayEnd: 1200,
   groups: {
@@ -45,14 +45,14 @@ export const CONFIG = {
 
   // Who may book which hours.  [start, end] in minutes.
   workdayAccess: {
-    female: [480, 840],     // first half (8 AM–2 PM)
+    female: [480, 1020],    // female priority time (8 AM–5 PM)
     male:   [480, 1200],    // whole day — first half only if the slot is still free
   },
   offDayAccess: {
     female: null,           // no access on off days
     male:   [480, 1200],
   },
-  firstHalfEnd: 840,        // where the female-priority half ends (for shading)
+  firstHalfEnd: 1020,       // where the female-priority time ends (5 PM; for shading)
 
   // Purpose options shown as tick boxes when booking ("Other" is added automatically)
   purposes: [
